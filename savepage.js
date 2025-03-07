@@ -84,6 +84,37 @@ async function removeUploadInfo(index) {
     }
 }
 
+function showProgress(tabId, msg) {
+    browser.tabs.executeScript(tabId, {
+        code: `
+        (function() {
+            let progressDiv = document.getElementById('github-upload-progress');
+            console.log('github-upload-progress:', progressDiv);
+            if (!progressDiv) {
+                progressDiv = document.createElement('div');
+                progressDiv.id = 'github-upload-progress';
+                progressDiv.style.position = 'fixed';
+                progressDiv.style.top = '10px';
+                progressDiv.style.left = '10px';
+                progressDiv.style.backgroundColor = '#ffc107';
+                progressDiv.style.padding = '10px';
+                progressDiv.style.border = '1px solid #ccc';
+                progressDiv.style.zIndex = '9999';
+                progressDiv.textContent = '${msg}';
+            } else {
+                progressDiv.textContent = '${msg}';
+            }
+            document.body.appendChild(progressDiv);
+            progressDiv.id;
+        })();
+        `
+    }).then(result => {
+        console.log("executeScript success");
+    }).catch(error => {
+        console.log("executeScript error:", error)
+    });
+}
+
 // 保存网页到 GitHub 或本地
 async function saveWebpage(tab, filename, githubConfig, saveTo) {
     try {
@@ -99,6 +130,13 @@ async function saveWebpage(tab, filename, githubConfig, saveTo) {
                 htmlContent = result[0];
             });
 
+            //show upload progress
+            if (saveTo === 'github') {
+                showProgress(tabId, '开始上传到 GitHub...');
+            }
+
+            showProgress(tabId, 'Process images...');
+            // 处理图片，将图片的 src 替换为 data URL
             await browser.tabs.executeScript(tabId, { code: `
                 function readFileAsDataURL(file) {
                     return new Promise((resolve, reject) => {
@@ -115,7 +153,6 @@ async function saveWebpage(tab, filename, githubConfig, saveTo) {
                     });
                 };
                 (async function() {
-                    // 处理图片，将图片的 src 替换为 data URL
                     let content = '${htmlContent.replace(/'/g, "\\'").replace(/\n/g, '\\n')}';
 
                     const images = document.querySelectorAll('img');
@@ -142,26 +179,29 @@ async function saveWebpage(tab, filename, githubConfig, saveTo) {
                 console.log("executeScript error:", error)
             });
 
+            showProgress(tabId, 'Process style sheets...');
+            // 处理样式表，将样式表内容嵌入到 HTML 中
             let styleTags = '';
             await browser.tabs.executeScript(tabId, { code: `
-                // 处理样式表，将样式表内容嵌入到 HTML 中
-                let styleTags = '';
-                const styleSheets = document.styleSheets;
-                for (const styleSheet of styleSheets) {
-                    try {
-                        const cssRules = styleSheet.cssRules;
-                        let cssText = '';
-                        for (const rule of cssRules) {
-                            cssText += rule.cssText;
+                (function() {
+                    let styleTags = '';
+                    const styleSheets = document.styleSheets;
+                    for (const styleSheet of styleSheets) {
+                        try {
+                            const cssRules = styleSheet.cssRules;
+                            let cssText = '';
+                            for (const rule of cssRules) {
+                                cssText += rule.cssText;
+                            }
+                            const styleTag = '<style>' + cssText + '</style>';
+                            styleTags += styleTag;
+                            
+                        } catch (error) {
+                            console.error('读取样式表时出错:', error);
                         }
-                        const styleTag = '<style>' + cssText + '</style>';
-                        styleTags += styleTag;
-                        
-                    } catch (error) {
-                        console.error('读取样式表时出错:', error);
+                        styleTags
                     }
-                    styleTags
-                }
+                })();
             `}).then((result) => {
                 styleTags = result[0];
             }).catch(error => {
@@ -211,33 +251,6 @@ async function saveWebpage(tab, filename, githubConfig, saveTo) {
                 });
             } else {
                 content = btoa(unescape(encodeURIComponent(content)));
-                //show upload progress
-                browser.tabs.executeScript(tabId, {
-                    code: `
-                        let progressDiv = document.getElementById('github-upload-progress');
-                        console.log('github-upload-progress:', progressDiv);
-                        if (!progressDiv) {
-                            progressDiv = document.createElement('div');
-                            progressDiv.id = 'github-upload-progress';
-                            progressDiv.style.position = 'fixed';
-                            progressDiv.style.top = '10px';
-                            progressDiv.style.left = '10px';
-                            progressDiv.style.backgroundColor = '#ffc107';
-                            progressDiv.style.padding = '10px';
-                            progressDiv.style.border = '1px solid #ccc';
-                            progressDiv.style.zIndex = '9999';
-                            progressDiv.textContent = '开始上传到 GitHub...';
-                        } else {
-                            progressDiv.textContent = '开始上传到 GitHub...';
-                        }
-                        document.body.appendChild(progressDiv);
-                        progressDiv.id;
-                    `
-                }).then(result => {
-                    console.log("executeScript success");
-                }).catch(error => {
-                    console.log("executeScript error:", error)
-                });
             }
 
             const apiUrl = `https://api.github.com/repos/${githubConfig.username}/${githubConfig.repo}/contents/${filename}`;
@@ -268,20 +281,8 @@ async function saveWebpage(tab, filename, githubConfig, saveTo) {
                     message: 'Success'
                 });
             } else {
-                browser.tabs.executeScript(tabId, {
-                    code: `
-                        console.log('github-upload-progress2');
-                        progressDiv = document.getElementById('github-upload-progress');
-                        console.log('github-upload-progress2:', progressDiv);
-                        if (progressDiv) {
-                            progressDiv.textContent = '${apiResponse && apiResponse.ok ? '上传到 GitHub 成功！' : '上传到 GitHub 失败，请检查配置和网络。'}';
-                        }
-                    `
-                }).then(result => {
-                    console.log("executeScript success");
-                }).catch(error => {
-                    console.log("executeScript error:", error)
-                });
+                let msg = apiResponse && apiResponse.ok ? '上传到 GitHub 成功！' : '上传到 GitHub 失败，请检查配置和网络。'
+                showProgress(tabId, msg);
             }
             return { success: apiResponse.ok };
         } else {//saveTo === 'local'
@@ -296,7 +297,7 @@ async function saveWebpage(tab, filename, githubConfig, saveTo) {
                 console.log('Download started with ID:', downloadId);
                 return { success: true };
             } else {// download content with head info
-                console.log("content", content);
+                showProgress(tabId, 'Start download');
                 // 将数据转换为Blob对象
                 var blob = new Blob([content], { type: 'text/html' });
                 // 创建一个指向该Blob的URL
@@ -310,6 +311,7 @@ async function saveWebpage(tab, filename, githubConfig, saveTo) {
                 downloadLink.click();
                 // 释放创建的URL
                 window.URL.revokeObjectURL(url);
+                showProgress(tabId, 'Download success');
             }
         }
     } catch (error) {
