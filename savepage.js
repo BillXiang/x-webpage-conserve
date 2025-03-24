@@ -34,20 +34,22 @@ async function displayUploadList() {
 
     uploadList.forEach((info, index) => {
         const listItem = document.createElement('li');
-        listItem.textContent = `File: ${info.content.path}, SHA: ${info.content.sha}`;
+        if (info.content) {
+            listItem.textContent = `File: ${info.content.path}, SHA: ${info.content.sha}`;
 
-        const deleteButton = document.createElement('button');
-        deleteButton.textContent = 'Delete';
-        deleteButton.addEventListener('click', async () => {
-            if (confirm('Are you sure you want to delete this file?')) {
-                await deleteFileFromGitHub(info.content.path, info.content.sha);
-                await removeUploadInfo(index);
-                listItem.remove();
-            }
-        });
+            const deleteButton = document.createElement('button');
+            deleteButton.textContent = 'Delete';
+            deleteButton.addEventListener('click', async () => {
+                if (confirm('Are you sure you want to delete this file?')) {
+                    await deleteFileFromGitHub(info.content.path, info.content.sha);
+                    await removeUploadInfo(index);
+                    listItem.remove();
+                }
+            });
 
-        listItem.appendChild(deleteButton);
-        listElement.appendChild(listItem);
+            listItem.appendChild(deleteButton);
+            listElement.appendChild(listItem);
+        }
     });
 }
 
@@ -101,6 +103,9 @@ function showProgress(tabId, msg) {
                 progressDiv.style.border = '1px solid #ccc';
                 progressDiv.style.zIndex = '9999';
                 progressDiv.textContent = '${msg}';
+                progressDiv.addEventListener('click', function() {
+                    this.style.display = 'none';
+                });
             } else {
                 progressDiv.textContent = '${msg}';
             }
