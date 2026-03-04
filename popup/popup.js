@@ -14,9 +14,14 @@ document.addEventListener('DOMContentLoaded', async function () {
     const githubBranchInput = document.getElementById('githubBranch');
     const saveOption = document.getElementById('saveOption');
     const openPageButton = document.getElementById('openPageButton');
+    const openFloating = document.getElementById('openFloating');
 
-    // 从本地存储中获取之前的 GitHub 配置信息
-    const { githubConfig } = await browser.storage.local.get('githubConfig');
+    const writeButton = document.getElementById('writeButton');
+    const writeModal = document.getElementById('writeModal');
+    const pathInput = document.getElementById('pathInput');
+    const contentInput = document.getElementById('contentInput');
+    
+    const { githubConfig } = await chrome.storage.local.get('githubConfig');
     if (githubConfig) {
         githubTokenInput.value = githubConfig.token;
         githubUsernameInput.value = githubConfig.username;
@@ -24,14 +29,13 @@ document.addEventListener('DOMContentLoaded', async function () {
         githubBranchInput.value = githubConfig.branch;
     }
 
-    // 从本地存储中获取上次选择的保存位置
-    const { lastSaveLocation } = await browser.storage.local.get('lastSaveLocation');
+    const { lastSaveLocation } = await chrome.storage.local.get('lastSaveLocation');
     if (lastSaveLocation) {
         saveOption.value = lastSaveLocation;
     }
 
     saveButton.addEventListener('click', async function () {
-        const tabs = await browser.tabs.query({ active: true, currentWindow: true });
+        const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
         if (tabs.length > 0) {
             const activeTab = tabs[0];
             const isPdf = activeTab.url.endsWith('.pdf');
@@ -45,11 +49,9 @@ document.addEventListener('DOMContentLoaded', async function () {
         modal.style.display = "none";
     }
 
-    // 为 select 元素添加 change 事件监听器
     saveOption.addEventListener('change', async function () {
         const saveTo = saveOption.value;
-        // 保存本次选择的保存位置到本地存储
-        await browser.storage.local.set({ lastSaveLocation: saveTo });
+        await chrome.storage.local.set({ lastSaveLocation: saveTo });
     });
 
     confirmButton.addEventListener('click', async function () {
@@ -62,17 +64,59 @@ document.addEventListener('DOMContentLoaded', async function () {
                 branch: githubBranchInput.value
             };
             const saveTo = saveOption.value;
-            browser.runtime.sendMessage({ action: 'savePage', filename: userInput, githubConfig, saveTo }, async (response) => {
+            chrome.runtime.sendMessage({ action: 'savePage', filename: userInput, githubConfig, saveTo }, async (response) => {
             });
             modal.style.display = "none";
         }
     });
 
     openPageButton.addEventListener('click', function () {
-        // 获取扩展页面的 URL
-        const pageUrl = browser.runtime.getURL('list.html');
-        // 在新标签页中打开扩展页面
-        browser.tabs.create({ url: pageUrl });
+        const pageUrl = chrome.runtime.getURL('list.html');
+        chrome.tabs.create({ url: pageUrl });
+    });
+
+    openFloating.addEventListener('click', async function () {
+        const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
+        if (tabs.length > 0) {
+            const activeTab = tabs[0];
+            const tabId = activeTab.id;
+            chrome.scripting.executeScript({
+                target: { tabId: tabId },
+                func: () => {
+                    let floatingBox = document.getElementById('ask_ai_floating_box');
+                    if (!floatingBox) {
+                        floatingBox = document.createElement('div');
+                        floatingBox.id = 'ask_ai_floating_box';
+                        floatingBox.style.position = 'fixed';
+                        floatingBox.style.right = '10px';
+                        floatingBox.style.top = '10px';
+                        floatingBox.style.width = '300px';
+                        floatingBox.style.height = '100%';
+                        floatingBox.style.border = '1px solid #ccc';
+                        floatingBox.style.backgroundColor = 'white';
+                        floatingBox.style.zIndex = '9999';
+                        floatingBox.style.display = 'block';
+
+                        const iframe = document.createElement('iframe');
+                        iframe.src = 'https://kimi.moonshot.cn';
+                        iframe.style.width = '100%';
+                        iframe.style.height = '100%';
+                        iframe.style.border = 'none';
+
+                        floatingBox.appendChild(iframe);
+                        document.body.appendChild(floatingBox);
+                    } else if (floatingBox.style.display === 'none') {
+                        floatingBox.style.display = 'block';
+                    } else {
+                        floatingBox.style.display = 'none';
+                    }
+                }
+            }).then(result => {
+                console.log("executeScript success");
+            }).catch(error => {
+                console.log("executeScript error:", error)
+            });
+        }
     });
 
     configureGithubButton.addEventListener('click', function () {
@@ -90,8 +134,27 @@ document.addEventListener('DOMContentLoaded', async function () {
             repo: githubRepoInput.value,
             branch: githubBranchInput.value
         };
-        // 将 GitHub 配置信息保存到本地存储
-        await browser.storage.local.set({ githubConfig });
+        await chrome.storage.local.set({ githubConfig });
         githubConfigModal.style.display = "none";
+    });
+
+    writeButton.addEventListener('click', async function () {
+        writeModal.style.display = "block";
+    });
+
+    submitButton.addEventListener('click', function () {
+        const path = pathInput.value;
+        const writeContent = contentInput.value;
+        if (path) {
+            const githubConfig = {
+                token: githubTokenInput.value,
+                username: githubUsernameInput.value,
+                repo: githubRepoInput.value,
+                branch: githubBranchInput.value
+            };
+            const saveTo = saveOption.value;
+            chrome.runtime.sendMessage({ action: 'saveContent', filename: path, content: writeContent, githubConfig, saveTo});
+            writeModal.style.display = "none";
+        }
     });
 });

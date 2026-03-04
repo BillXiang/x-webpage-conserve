@@ -6,7 +6,6 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Save Webpage</title>
     <style>
-        /* 模态框样式 */
         .modal {
             display: none;
             position: fixed;
@@ -40,7 +39,6 @@
             cursor: pointer;
         }
 
-        /* 按钮样式 */
         button {
             margin-top: 10px;
             margin-left: 20px;
@@ -72,7 +70,6 @@
             background-color: #0056b3;
         }
 
-        /* 输入框和选择框样式 */
         input[type="text"],
         select {
             padding: 8px;
@@ -89,20 +86,32 @@
         <option value="local">Save To Local</option>
         <option value="github">Save To GitHub</option>
     </select><br>
-    <button id="openPageButton">GitHub Upload List</button>
+    <button id="openPageButton">GitHub Upload List</button><br>
+    <button id="openFloating">Ask AI</button><br>
+    <button id="writeButton">Write</button>
 
-    <!-- 模态框 -->
     <div id="myModal" class="modal">
         <div class="modal-content">
             <span class="close">&times;</span>
             <h2>Save Page</h2>
             <label for="filenameInput">Filename:</label>
-            <input type="text" id="filenameInput" readonly>
+            <input type="text" id="filenameInput">
             <button id="confirmButton">Confirm</button>
         </div>
     </div>
 
-    <!-- GitHub 配置模态框 -->
+    <div id="writeModal" class="modal">
+        <div class="modal-content">
+            <span class="close">&times;</span>
+            <h2>Edit</h2>
+            <label for="pathInput">Filename:</label>
+            <input type="text" id="pathInput">
+            <label for="contentInput">Content:</label>
+            <textarea id="contentInput" name="comments" rows="4" cols="30"></textarea>
+            <button id="submitButton">Submit</button>
+        </div>
+    </div>
+
     <div id="githubConfigModal" class="modal">
         <div class="modal-content">
             <span id="closeGithubConfig">&times;</span>
